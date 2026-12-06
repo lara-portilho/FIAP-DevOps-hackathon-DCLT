@@ -8,7 +8,7 @@
 #   - rápido: burn > 14,4x em 1h E 5m  -> critical (acorda o plantão)
 #   - lento : burn > 6x   em 6h E 30m  -> warning  (abre ticket)
 #
-# Auto-healing (MTTR): alertas "critical" notificam o Slack E disparam o workflow Self-Healing do
+# Auto-healing (MTTR): alertas "critical" abrem incidente no PagerDuty, notificam o Slack E disparam o workflow Self-Healing do
 # GitHub Actions (repository_dispatch), que reinicia o deployment afetado sem intervenção humana.
 # Alertas "warning" só notificam.
 apiVersion: v1
@@ -40,11 +40,23 @@ data:
                 {{ end }}
             disableResolveMessage: false
 
-      # Crítico: Slack + self-healing (repository_dispatch no GitHub; resposta de sucesso = 204).
+      # Crítico: PagerDuty (abre o incidente / aciona o plantão) + Slack + self-healing
+      # (repository_dispatch no GitHub; resposta de sucesso = 204).
       # disableResolveMessage evita reiniciar o serviço de novo quando o alerta volta ao normal.
       - orgId: 1
         name: solidarytech-critical
         receivers:
+          - uid: st-pagerduty
+            type: pagerduty
+            settings:
+              integrationKey: $__env{PAGERDUTY_INTEGRATION_KEY}
+              severity: critical
+              component: '{{ .CommonLabels.service_name }}'
+              group: solidarytech
+              class: '{{ .CommonLabels.alertname }}'
+              summary: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} - {{ .CommonLabels.service_name }}'
+            # resolve o incidente no PagerDuty quando o alerta volta ao normal
+            disableResolveMessage: false
           - uid: st-slack-critical
             type: slack
             settings:

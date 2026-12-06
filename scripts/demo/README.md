@@ -25,7 +25,7 @@ Alertas `critical` do Grafana notificam o Slack e disparam o workflow **Self-Hea
 reinicia o deployment afetado e registra o tempo até o rollout concluir no resumo da execução.
 - Fluxo da demo: `chaos.sh db-outage` -> alerta crítico no Grafana -> workflow Self-Healing na aba Actions.
 - Teste direto, sem esperar alerta: `gh workflow run self-healing.yml -f service=donation-service`
-- Requer o secret `GITHUB_DISPATCH_TOKEN` (PAT com escopo `repo`) no `bootstrap.sh`/`render-secrets.sh`.
+- Requer `GITHUB_DISPATCH_TOKEN` (PAT com escopo `repo`) e, para abrir incidente, `PAGERDUTY_INTEGRATION_KEY` (Events API v2) no `bootstrap.sh`/`render-secrets.sh`.
 
 Observações:
 - `dr-demo.sh disaster` pausa o controller do ArgoCD (senão ele recriaria o namespace sozinho); `restore` o religa.

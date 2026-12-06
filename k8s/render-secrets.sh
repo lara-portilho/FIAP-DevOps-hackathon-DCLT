@@ -7,6 +7,7 @@
 #   export DB_PASSWORD='a mesma senha de db_password no terraform.tfvars'
 #   export NEW_RELIC_LICENSE_KEY='license key de ingest do New Relic (tipo INGEST - LICENSE)'
 #   export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'   # opcional (alertas)
+#   export PAGERDUTY_INTEGRATION_KEY='Integration Key (Events API v2) do serviço no PagerDuty'
 #   export GITHUB_DISPATCH_TOKEN='PAT com escopo repo (self-healing)' # opcional
 #   ./render-secrets.sh && kubectl apply -f secrets/
 set -euo pipefail
@@ -23,6 +24,8 @@ SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/T000/B0
 GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:-$(openssl rand -hex 16)}"
 # Sem token o webhook do self-healing fica inativo (o GitHub recusa), mas o Grafana sobe normalmente
 GITHUB_DISPATCH_TOKEN="${GITHUB_DISPATCH_TOKEN:-not-configured}"
+# Sem chave real o PagerDuty recusa os eventos (o Grafana sobe normalmente)
+PAGERDUTY_INTEGRATION_KEY="${PAGERDUTY_INTEGRATION_KEY:-00000000000000000000000000000000}"
 
 mkdir -p secrets
 
@@ -93,6 +96,7 @@ type: Opaque
 stringData:
   SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL}"
   GITHUB_DISPATCH_TOKEN: "${GITHUB_DISPATCH_TOKEN}"
+  PAGERDUTY_INTEGRATION_KEY: "${PAGERDUTY_INTEGRATION_KEY}"
 YAML
 
 echo "Secrets gerados em secrets/. Senha do admin do Grafana: ${GRAFANA_ADMIN_PASSWORD}"
