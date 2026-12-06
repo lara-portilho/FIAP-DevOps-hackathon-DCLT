@@ -6,7 +6,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt && pip uninstall -y setuptools wheel
 
 FROM python:3.11-slim AS runner
 
@@ -24,6 +24,13 @@ ENV OTEL_SERVICE_NAME=ngo-service \
     OTEL_PYTHON_LOG_CORRELATION=true \
     OTEL_PYTHON_FLASK_EXCLUDED_URLS=health \
     OTEL_SEMCONV_STABILITY_OPT_IN=http
+
+# Corrige CVEs do SO que a imagem base ainda não incorporou e remove ferramentas de build
+# (setuptools/wheel) que não são necessárias em runtime, reduzindo a superfície de ataque.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip uninstall -y setuptools wheel
 
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
