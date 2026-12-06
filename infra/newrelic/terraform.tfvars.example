@@ -1,0 +1,4 @@
+newrelic_account_id = 1234567
+newrelic_region     = "US"
+alert_emails        = ["voce@email.com"]
+# newrelic_api_key: NÃO coloque aqui. Use: export TF_VAR_newrelic_api_key='NRAK-...'
