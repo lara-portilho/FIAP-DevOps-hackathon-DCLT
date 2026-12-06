@@ -58,7 +58,11 @@ spec:
           envFrom:
             - secretRef:
                 name: ngo-service-secrets
+            - configMapRef:
+                name: shared-config
           env:
+            - name: OTEL_SERVICE_NAME
+              value: "ngo-service"
             - name: PORT
               value: "8081"
           securityContext:

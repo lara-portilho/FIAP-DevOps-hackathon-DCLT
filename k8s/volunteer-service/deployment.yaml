@@ -36,7 +36,12 @@ spec:
             limits:
               cpu: 300m
               memory: 256Mi
+          envFrom:
+            - configMapRef:
+                name: shared-config
           env:
+            - name: OTEL_SERVICE_NAME
+              value: "volunteer-service"
             - name: PORT
               value: "8083"
             - name: AWS_REGION

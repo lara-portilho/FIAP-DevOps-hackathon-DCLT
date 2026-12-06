@@ -5,6 +5,8 @@
 #
 # Uso:
 #   export DB_PASSWORD='a mesma senha de db_password no terraform.tfvars'
+#   export NEW_RELIC_LICENSE_KEY='license key de ingest do New Relic (tipo INGEST - LICENSE)'
+#   export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'   # opcional (alertas)
 #   ./render-secrets.sh && kubectl apply -f secrets/
 set -euo pipefail
 
@@ -12,7 +14,12 @@ TF_DIR="${TF_DIR:-../infra}"
 DB_USERNAME="${DB_USERNAME:-postgres}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
 NAMESPACE="${NAMESPACE:-solidarytech}"
+OBS_NAMESPACE="${OBS_NAMESPACE:-observability}"
 : "${DB_PASSWORD:?defina DB_PASSWORD (a mesma senha de db_password no terraform.tfvars)}"
+: "${NEW_RELIC_LICENSE_KEY:?defina NEW_RELIC_LICENSE_KEY (license key de ingest do New Relic)}"
+# Sem webhook real o contact point do Slack é criado com uma URL de mentira (o Grafana sobe normalmente)
+SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/T000/B000/replace-me}"
+GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:-$(openssl rand -hex 16)}"
 
 mkdir -p secrets
 
@@ -47,4 +54,42 @@ stringData:
   AWS_SQS_URL: "${SQS_URL}"
 YAML
 
-echo "Secrets gerados em secrets/. Aplique com: kubectl apply -f secrets/"
+echo "==> secrets/newrelic-secret.yaml (license key lida pelo Alloy)"
+cat > secrets/newrelic-secret.yaml <<YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  name: newrelic-license
+  namespace: ${OBS_NAMESPACE}
+type: Opaque
+stringData:
+  NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY}"
+YAML
+
+echo "==> secrets/grafana-admin-secret.yaml"
+cat > secrets/grafana-admin-secret.yaml <<YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  namespace: ${OBS_NAMESPACE}
+type: Opaque
+stringData:
+  admin-user: admin
+  admin-password: "${GRAFANA_ADMIN_PASSWORD}"
+YAML
+
+echo "==> secrets/grafana-alerting-secrets.yaml"
+cat > secrets/grafana-alerting-secrets.yaml <<YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-alerting-secrets
+  namespace: ${OBS_NAMESPACE}
+type: Opaque
+stringData:
+  SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL}"
+YAML
+
+echo "Secrets gerados em secrets/. Senha do admin do Grafana: ${GRAFANA_ADMIN_PASSWORD}"
+echo "Aplique com: kubectl apply -f secrets/"

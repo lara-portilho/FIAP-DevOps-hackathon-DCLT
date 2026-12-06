@@ -1,0 +1,236 @@
+# Alertas do Grafana provisionados como código (SRE: burn rate do error budget do donation-service).
+#
+# O sidecar do Grafana (sidecar.alerts, label grafana_alert) grava cada chave como arquivo em
+# /etc/grafana/provisioning/alerting/. Segredos NUNCA ficam aqui: $__env{VAR} é lido do Secret
+# grafana-alerting-secrets (gerado pelo render-secrets.sh, fora do Git).
+#
+# Estratégia multi-window multi-burn-rate (Google SRE Workbook):
+#   - rápido: burn > 14,4x em 1h E 5m  -> critical (acorda o plantão)
+#   - lento : burn > 6x   em 6h E 30m  -> warning  (abre ticket)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting
+  namespace: observability
+  labels:
+    grafana_alert: "1"
+data:
+  contact-points.yaml: |
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: solidarytech-oncall
+        receivers:
+          - uid: st-slack
+            type: slack
+            settings:
+              url: $__env{SLACK_WEBHOOK_URL}
+              title: '{{ if eq .Status "firing" }}:rotating_light: ALERTA{{ else }}:white_check_mark: RESOLVIDO{{ end }} - {{ .CommonLabels.alertname }}'
+              text: |-
+                {{ range .Alerts }}*Serviço:* `{{ .Labels.service_name }}`
+                *Severidade:* {{ .Labels.severity }}
+                *Resumo:* {{ .Annotations.summary }}
+                *Detalhes:* {{ .Annotations.description }}
+                *Valor medido:* {{ .ValueString }}
+                *Desde:* {{ .StartsAt.Format "02/01/2006 15:04:05" }}
+                {{ end }}
+            disableResolveMessage: false
+
+  policies.yaml: |
+    apiVersion: 1
+    policies:
+      - orgId: 1
+        receiver: solidarytech-oncall
+        group_by: [alertname, service_name]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 1h
+
+  rules.yaml: |
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: solidarytech-slo-donation-service
+        folder: SolidaryTech
+        interval: 30s
+        rules:
+          - uid: sl-avail-fast
+            title: Error budget (disponibilidade) queimando rápido
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  expr: |-
+                    (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER",http_response_status_code=~"5.."}[1h])) / sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[1h])) / 0.001 > 14.4) and (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER",http_response_status_code=~"5.."}[5m])) / sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m])) / 0.001 > 14.4) and on() (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m])) > 0.02)
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+            noDataState: OK
+            execErrState: Error
+            for: 2m
+            labels:
+              severity: critical
+              service_name: donation-service
+              team: solidarytech
+            annotations:
+              summary: "donation-service consome o error budget de disponibilidade 14x mais rápido que o permitido"
+              description: "Burn rate > 14,4 em 1h e 5m: o budget mensal de 99,9% se esgota em ~2 dias. Investigar imediatamente (incidente SEV1/SEV2)."
+          - uid: sl-avail-slow
+            title: Error budget (disponibilidade) queimando devagar
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  expr: |-
+                    (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER",http_response_status_code=~"5.."}[6h])) / sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[6h])) / 0.001 > 6) and (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER",http_response_status_code=~"5.."}[30m])) / sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[30m])) / 0.001 > 6) and on() (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m])) > 0.02)
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+            noDataState: OK
+            execErrState: Error
+            for: 10m
+            labels:
+              severity: warning
+              service_name: donation-service
+              team: solidarytech
+            annotations:
+              summary: "donation-service consome o error budget de disponibilidade 6x mais rápido que o permitido"
+              description: "Burn rate > 6 em 6h e 30m: tendência de violar o SLO no mês. Abrir ticket de investigação."
+          - uid: sl-latency-fast
+            title: Error budget (latência) queimando rápido
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  expr: |-
+                    ((1 - sum(rate(traces_span_metrics_duration_seconds_bucket{service_name="donation-service",span_kind="SPAN_KIND_SERVER",le="0.5"}[1h])) / sum(rate(traces_span_metrics_duration_seconds_count{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[1h]))) / 0.01 > 14.4) and ((1 - sum(rate(traces_span_metrics_duration_seconds_bucket{service_name="donation-service",span_kind="SPAN_KIND_SERVER",le="0.5"}[5m])) / sum(rate(traces_span_metrics_duration_seconds_count{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m]))) / 0.01 > 14.4) and on() (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m])) > 0.02)
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+            noDataState: OK
+            execErrState: Error
+            for: 2m
+            labels:
+              severity: critical
+              service_name: donation-service
+              team: solidarytech
+            annotations:
+              summary: "Mais requisições do donation-service acima de 500 ms do que o SLO permite"
+              description: "Burn rate de latência > 14,4 em 1h e 5m. Verificar banco de dados, SQS e saturação dos pods."
+          - uid: sl-5xx-spike
+            title: Taxa de erros 5xx do donation-service acima de 5%
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  expr: |-
+                    (100 * sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER",http_response_status_code=~"5.."}[2m])) / sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[2m])) > 5) and on() (sum(rate(traces_span_metrics_calls_total{service_name="donation-service",span_kind="SPAN_KIND_SERVER"}[5m])) > 0.02)
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+            noDataState: OK
+            execErrState: Error
+            for: 1m
+            labels:
+              severity: critical
+              service_name: donation-service
+              team: solidarytech
+            annotations:
+              summary: "Mais de 5% das doações estão falhando (5xx)"
+              description: "Pico de erros nos últimos 2 minutos. Alerta de resposta imediata (complementa o burn rate)."

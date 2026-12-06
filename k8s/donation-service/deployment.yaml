@@ -65,7 +65,11 @@ spec:
           envFrom:
             - secretRef:
                 name: donation-service-secrets
+            - configMapRef:
+                name: shared-config
           env:
+            - name: OTEL_SERVICE_NAME
+              value: "donation-service"
             - name: PORT
               value: "8082"
             - name: AWS_REGION

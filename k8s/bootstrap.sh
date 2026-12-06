@@ -3,20 +3,25 @@
 #
 # Uso:
 #   export DB_PASSWORD='a mesma senha de db_password no terraform.tfvars'
+#   export NEW_RELIC_LICENSE_KEY='license key de ingest do New Relic'
 #   ./bootstrap.sh
 set -euo pipefail
 
 CLUSTER_NAME="${CLUSTER_NAME:-solidarytech-cluster}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
 NAMESPACE="solidarytech"
+OBS_NAMESPACE="observability"
 
 : "${DB_PASSWORD:?defina DB_PASSWORD (a mesma senha de db_password no terraform.tfvars)}"
+: "${NEW_RELIC_LICENSE_KEY:?defina NEW_RELIC_LICENSE_KEY}"
 
 echo "==> [1/4] Configurando kubectl para ${CLUSTER_NAME}..."
 aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
 
-echo "==> [2/4] Criando namespace ${NAMESPACE} (idempotente)..."
-kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+echo "==> [2/4] Criando namespaces ${NAMESPACE} e ${OBS_NAMESPACE} (idempotente)..."
+for ns in "$NAMESPACE" "$OBS_NAMESPACE"; do
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+done
 
 echo "==> [3/4] Gerando e aplicando os Secrets (não vão para o Git)..."
 ./render-secrets.sh
