@@ -1,0 +1,11 @@
+# Hot path: nunca derrubar todas as réplicas em manutenção/drain de nodes.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: donation-service-pdb
+  namespace: solidarytech
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: donation-service

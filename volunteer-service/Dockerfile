@@ -14,13 +14,13 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-RUN groupadd --system app && useradd --system --gid app --no-create-home --shell /usr/sbin/nologin app
+RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app app.py .
 
-USER app
+USER 10001:10001
 EXPOSE 8083
 
 CMD ["gunicorn", "--bind", "0.0.0.0:8083", "--workers", "2", "--access-logfile", "-", "app:app"]
