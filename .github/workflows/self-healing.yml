@@ -1,0 +1,72 @@
+# Self-healing: o Grafana (alerta crítico de SLO) dispara este workflow via repository_dispatch e ele
+# reinicia o deployment afetado (rolling restart, sem downtime). Reduz o MTTR: da detecção à
+# recuperação sem intervenção humana. Também pode ser acionado manualmente (workflow_dispatch).
+name: Self-Healing
+
+on:
+  repository_dispatch:
+    types: [self-healing]
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Serviço a reiniciar
+        required: true
+        type: choice
+        options: [donation-service, ngo-service, volunteer-service]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  CLUSTER_NAME: solidarytech-cluster
+  NAMESPACE: solidarytech
+  AWS_ROLE_ARN: arn:aws:iam::371892039616:role/solidarytech-github-actions
+
+jobs:
+  restart:
+    name: Reiniciar serviço
+    runs-on: ubuntu-latest
+    # Um restart por vez por serviço: alertas repetidos não geram rajada de reinícios
+    concurrency:
+      group: self-healing-${{ github.event.client_payload.service || inputs.service }}
+      cancel-in-progress: false
+    steps:
+      # O valor vem de um payload externo: só serviços conhecidos são aceitos (evita injeção)
+      - name: Validar serviço
+        id: svc
+        env:
+          SERVICE: ${{ github.event.client_payload.service || inputs.service }}
+        run: |
+          case "$SERVICE" in
+            donation-service|ngo-service|volunteer-service) echo "name=$SERVICE" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Serviço inválido: '$SERVICE'"; exit 1 ;;
+          esac
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configurar kubectl
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Reiniciar deployment e aguardar o rollout
+        env:
+          SERVICE: ${{ steps.svc.outputs.name }}
+          ALERTNAME: ${{ github.event.client_payload.alertname }}
+          REASON: ${{ github.event.client_payload.reason }}
+        run: |
+          START=$(date +%s)
+          kubectl rollout restart "deployment/${SERVICE}" -n "$NAMESPACE"
+          kubectl rollout status "deployment/${SERVICE}" -n "$NAMESPACE" --timeout=180s
+          ELAPSED=$(( $(date +%s) - START ))
+          {
+            echo "### Self-healing executado"
+            echo "- Serviço: \`${SERVICE}\`"
+            echo "- Alerta: ${ALERTNAME:-manual}"
+            echo "- Motivo: ${REASON:-n/a}"
+            echo "- Tempo até o rollout concluir: ${ELAPSED}s"
+          } >> "$GITHUB_STEP_SUMMARY"

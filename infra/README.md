@@ -24,6 +24,11 @@ Destruir: `./teardown.sh` (remove LBs do cluster antes do `destroy`).
 (namespace `solidarytech`) com `eks.amazonaws.com/role-arn`. Os nodes não têm acesso a SQS/DynamoDB, e o IMDS
 não é acessível por pods (IMDSv2 obrigatório, hop limit 1).
 
+## GitHub Actions (OIDC)
+[github-actions.tf](github-actions.tf) cria a role `solidarytech-github-actions`, assumível só pelo repositório (branch main)
+via OIDC: push no ECR (CI) e reinício de deployments (self-healing, via EKS access entry + RBAC em `k8s/platform`).
+Não há access keys da AWS nos secrets do GitHub.
+
 ## DR — Velero ([dr.tf](dr.tf))
 Bucket S3 em `us-west-2` (versionado, criptografado, lifecycle) + Velero no cluster com IRSA restrita a esse bucket.
 Backup agendado a cada 6h (namespaces `solidarytech` e `argocd`, volumes via node agent). Desligue com `enable_velero=false`.

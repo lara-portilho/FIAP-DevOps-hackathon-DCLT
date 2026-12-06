@@ -7,6 +7,7 @@
 #   export DB_PASSWORD='a mesma senha de db_password no terraform.tfvars'
 #   export NEW_RELIC_LICENSE_KEY='license key de ingest do New Relic (tipo INGEST - LICENSE)'
 #   export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'   # opcional (alertas)
+#   export GITHUB_DISPATCH_TOKEN='PAT com escopo repo (self-healing)' # opcional
 #   ./render-secrets.sh && kubectl apply -f secrets/
 set -euo pipefail
 
@@ -20,6 +21,8 @@ OBS_NAMESPACE="${OBS_NAMESPACE:-observability}"
 # Sem webhook real o contact point do Slack é criado com uma URL de mentira (o Grafana sobe normalmente)
 SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/T000/B000/replace-me}"
 GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:-$(openssl rand -hex 16)}"
+# Sem token o webhook do self-healing fica inativo (o GitHub recusa), mas o Grafana sobe normalmente
+GITHUB_DISPATCH_TOKEN="${GITHUB_DISPATCH_TOKEN:-not-configured}"
 
 mkdir -p secrets
 
@@ -89,6 +92,7 @@ metadata:
 type: Opaque
 stringData:
   SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL}"
+  GITHUB_DISPATCH_TOKEN: "${GITHUB_DISPATCH_TOKEN}"
 YAML
 
 echo "Secrets gerados em secrets/. Senha do admin do Grafana: ${GRAFANA_ADMIN_PASSWORD}"

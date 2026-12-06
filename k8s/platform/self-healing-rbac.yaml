@@ -1,0 +1,32 @@
+# Permissões mínimas da automação de self-healing (workflow self-healing.yml): só reiniciar
+# deployments e acompanhar o rollout, apenas neste namespace. O grupo é atribuído à role do GitHub
+# Actions pelo EKS access entry (infra/github-actions.tf).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: self-healing
+  namespace: solidarytech
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: self-healing
+  namespace: solidarytech
+subjects:
+  - kind: Group
+    name: solidarytech:self-healing
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: self-healing
+  apiGroup: rbac.authorization.k8s.io

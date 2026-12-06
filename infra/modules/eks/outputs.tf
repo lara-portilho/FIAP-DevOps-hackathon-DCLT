@@ -22,3 +22,7 @@ output "oidc_issuer" {
   description = "Issuer URL sem https://"
   value       = replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")
 }
+
+output "cluster_arn" {
+  value = aws_eks_cluster.main.arn
+}

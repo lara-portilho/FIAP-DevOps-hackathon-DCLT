@@ -20,6 +20,13 @@ Pré-requisitos: `aws` (com credenciais), `kubectl`, `curl`. Todos os scripts co
 4. `./chaos.sh db-outage` e acompanhe os alertas
 5. `./dr-demo.sh backup`, `./dr-demo.sh disaster`, `./dr-demo.sh restore`
 
+## Self-healing (MTTR)
+Alertas `critical` do Grafana notificam o Slack e disparam o workflow **Self-Healing** (GitHub Actions), que
+reinicia o deployment afetado e registra o tempo até o rollout concluir no resumo da execução.
+- Fluxo da demo: `chaos.sh db-outage` -> alerta crítico no Grafana -> workflow Self-Healing na aba Actions.
+- Teste direto, sem esperar alerta: `gh workflow run self-healing.yml -f service=donation-service`
+- Requer o secret `GITHUB_DISPATCH_TOKEN` (PAT com escopo `repo`) no `bootstrap.sh`/`render-secrets.sh`.
+
 Observações:
 - `dr-demo.sh disaster` pausa o controller do ArgoCD (senão ele recriaria o namespace sozinho); `restore` o religa.
 - `chaos.sh db-outage` causa ~2-4 min de erros 5xx de propósito.

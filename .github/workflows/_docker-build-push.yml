@@ -8,20 +8,17 @@ on:
         description: Nome do serviço (pasta, repositório ECR e pasta de manifests)
         required: true
         type: string
-    secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
-      AWS_REGION:
-        required: true
 
 permissions:
   contents: write
+  id-token: write
 
 env:
   VERSION: v1.0.0
   PROJECT: solidarytech
+  AWS_REGION: us-east-1
+  # Role criada pelo Terraform (infra/github-actions.tf), assumida via OIDC: sem access keys no GitHub
+  AWS_ROLE_ARN: arn:aws:iam::371892039616:role/solidarytech-github-actions
 
 jobs:
   docker:
@@ -62,9 +59,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to Amazon ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
