@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volunteer-service
+  namespace: solidarytech
+  labels:
+    app: volunteer-service
+    app.kubernetes.io/part-of: solidarytech
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: volunteer-service
+  template:
+    metadata:
+      labels:
+        app: volunteer-service
+        app.kubernetes.io/part-of: solidarytech
+    spec:
+      serviceAccountName: volunteer-service
+      containers:
+        - name: volunteer-service
+          # a tag é atualizada automaticamente pelo CI (workflow _docker-build-push.yml)
+          image: 371892039616.dkr.ecr.us-east-1.amazonaws.com/solidarytech/volunteer-service:latest
+          ports:
+            - containerPort: 8083
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          envFrom:
+            - configMapRef:
+                name: shared-config
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: "volunteer-service"
+            - name: PORT
+              value: "8083"
+            - name: AWS_REGION
+              value: "us-east-1"
+            - name: AWS_DYNAMODB_TABLE
+              value: "SolidaryTechVolunteers"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

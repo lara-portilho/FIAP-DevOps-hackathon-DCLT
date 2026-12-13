@@ -5,9 +5,33 @@ from psycopg2.extras import RealDictCursor
 from psycopg2.pool import SimpleConnectionPool
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
+import json
 import logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+class JsonFormatter(logging.Formatter):
+    """Log em JSON (uma linha por evento) para o Alloy/Loki. otelTraceID/otelSpanID são injetados pela
+    instrumentação de logging do OpenTelemetry e permitem pular do log para o trace."""
+
+    def format(self, record):
+        entry = {
+            "time": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
+            "level": record.levelname,
+            "msg": record.getMessage(),
+            "logger": record.name,
+        }
+        trace_id = getattr(record, "otelTraceID", "0")
+        if trace_id and trace_id != "0":
+            entry["trace_id"] = trace_id
+            entry["span_id"] = getattr(record, "otelSpanID", "")
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False)
+
+
+_handler = logging.StreamHandler()
+_handler.setFormatter(JsonFormatter())
+# force=True substitui o handler criado pelo opentelemetry-instrument, mantendo a injeção de trace_id
+logging.basicConfig(level=logging.INFO, handlers=[_handler], force=True)
 log = logging.getLogger(__name__)
 
 load_dotenv()

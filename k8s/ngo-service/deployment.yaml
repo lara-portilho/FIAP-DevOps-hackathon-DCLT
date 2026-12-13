@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ngo-service
+  namespace: solidarytech
+  labels:
+    app: ngo-service
+    app.kubernetes.io/part-of: solidarytech
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ngo-service
+  template:
+    metadata:
+      labels:
+        app: ngo-service
+        app.kubernetes.io/part-of: solidarytech
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: migrate-db
+          image: postgres:16-alpine
+          command: ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /migrations/init.sql"]
+          envFrom:
+            - secretRef:
+                name: ngo-service-secrets
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+      containers:
+        - name: ngo-service
+          # a tag é atualizada automaticamente pelo CI (workflow _docker-build-push.yml)
+          image: 371892039616.dkr.ecr.us-east-1.amazonaws.com/solidarytech/ngo-service:latest
+          ports:
+            - containerPort: 8081
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          envFrom:
+            - secretRef:
+                name: ngo-service-secrets
+            - configMapRef:
+                name: shared-config
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: "ngo-service"
+            - name: PORT
+              value: "8081"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: migrations
+          configMap:
+            name: ngo-db-migrations
+        - name: tmp
+          emptyDir: {}

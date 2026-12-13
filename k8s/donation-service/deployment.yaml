@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: donation-service
+  namespace: solidarytech
+  labels:
+    app: donation-service
+    app.kubernetes.io/part-of: solidarytech
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: donation-service
+  template:
+    metadata:
+      labels:
+        app: donation-service
+        app.kubernetes.io/part-of: solidarytech
+    spec:
+      serviceAccountName: donation-service
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: donation-service
+      initContainers:
+        - name: migrate-db
+          image: postgres:16-alpine
+          command: ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /migrations/init.sql"]
+          envFrom:
+            - secretRef:
+                name: donation-service-secrets
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+      containers:
+        - name: donation-service
+          # a tag é atualizada automaticamente pelo CI (workflow _docker-build-push.yml)
+          image: 371892039616.dkr.ecr.us-east-1.amazonaws.com/solidarytech/donation-service:latest
+          ports:
+            - containerPort: 8082
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          envFrom:
+            - secretRef:
+                name: donation-service-secrets
+            - configMapRef:
+                name: shared-config
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: "donation-service"
+            - name: PORT
+              value: "8082"
+            - name: AWS_REGION
+              value: "us-east-1"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: migrations
+          configMap:
+            name: donation-db-migrations

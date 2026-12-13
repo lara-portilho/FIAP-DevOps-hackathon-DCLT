@@ -1,0 +1,27 @@
+# Configuração da observabilidade como código: dashboards (SRE/SLO) e alertas do Grafana.
+# Carregados pelo sidecar do Grafana via ConfigMaps com label.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-config
+  namespace: argocd
+  labels:
+    project: solidarytech
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/lara-portilho/FIAP-DevOps-hackathon-DCLT.git
+      targetRevision: main
+      path: k8s/observability/alerting
+    - repoURL: https://github.com/lara-portilho/FIAP-DevOps-hackathon-DCLT.git
+      targetRevision: main
+      path: k8s/observability/dashboards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

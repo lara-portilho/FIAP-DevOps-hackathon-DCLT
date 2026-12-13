@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: solidarytech
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    project: solidarytech
+    cost-center: ngo-core

@@ -1,0 +1,25 @@
+aws_region   = "us-east-1"
+project_name = "solidarytech"
+
+# Tags FinOps obrigatórias (aplicadas via default_tags)
+tag_project     = "SolidaryTech"
+tag_environment = "Production"
+tag_cost_center = "NGO-Core"
+tag_owner       = "DCLT"
+
+# EKS
+eks_node_instance_type = "m7i-flex.large"
+eks_node_min           = 1
+eks_node_desired       = 2
+eks_node_max           = 3
+
+# RDS
+db_instance_class        = "db.t3.micro"
+db_username              = "postgres"
+db_password              = "CHANGE_ME_strong_password_123"
+db_backup_retention_days = 1     # Free Tier limita a 1 dia
+donation_db_multi_az     = false # true para demonstrar resiliência do hot path
+
+# FinOps
+budget_monthly_usd  = 150
+budget_alert_emails = [] # ["voce@email.com"] para ativar o Budget
